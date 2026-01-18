@@ -31,7 +31,7 @@ type GraphqlFederationFilter struct {
 	api.PassThroughStreamFilter
 
 	callbacks api.FilterCallbackHandler
-	config    *graphqlFederationConfig
+	config    GraphqlFederationConfig
 	bodys     []byte
 	isGraphQL bool // 标记是否为 GraphQL 请求
 }
@@ -223,7 +223,7 @@ func (f *GraphqlFederationFilter) sendLocalResponse(i []byte) api.StatusType {
 	return api.LocalReply
 }
 
-func NewGraphqlFederationFilter(cfg *graphqlFederationConfig, callbacks api.FilterCallbackHandler) api.StreamFilter {
+func NewGraphqlFederationFilter(cfg GraphqlFederationConfig, callbacks api.FilterCallbackHandler) api.StreamFilter {
 	api.LogDebugf("[graphql-federation] 创建graphql federation filter...")
 	filterInstance = &GraphqlFederationFilter{
 		callbacks: callbacks,

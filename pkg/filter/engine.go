@@ -11,14 +11,28 @@ import (
 	"github.com/wundergraph/graphql-go-tools/v2/pkg/engine/resolve"
 )
 
-var configUpdateCh = make(chan *graphqlFederationConfig, 1)
+type GraphqlFederationConfig interface {
+	GetSubGraphqlConfig() []SubgraphConfiguration
+	SetSubGraphqlConfig([]SubgraphConfiguration)
+	GetSchemaRefreshInterval() time.Duration
+	GetSchemaRefreshTimeout() time.Duration
+}
+
+type SubgraphConfiguration interface {
+	GetServiceName() string
+	GetGraphqlUrl() string
+	GetSubscriptionProtocol() engine.SubscriptionProtocol
+	GetSubscriptionURL() string
+}
+
+var configUpdateCh = make(chan GraphqlFederationConfig, 1)
 var engineConfigFactory *engine.FederationEngineConfigFactory
 var logger abstractlogger.Logger = &GraphqlFederationLoggerAdapter{}
 var executionEngine *engine.ExecutionEngine
 
-func start(ctx context.Context, current *graphqlFederationConfig) {
-	ticker := time.NewTicker(current.SchemaRefreshInterval)
-	var lastCfg *graphqlFederationConfig
+func start(ctx context.Context, current GraphqlFederationConfig) {
+	ticker := time.NewTicker(current.GetSchemaRefreshInterval())
+	var lastCfg GraphqlFederationConfig
 	for {
 		select {
 		case <-ctx.Done():
@@ -26,27 +40,27 @@ func start(ctx context.Context, current *graphqlFederationConfig) {
 		case cfg := <-configUpdateCh:
 			lastCfg = cfg
 			updateGraphqlEngine(ctx, lastCfg)
-			ticker.Reset(lastCfg.SchemaRefreshInterval)
+			ticker.Reset(lastCfg.GetSchemaRefreshInterval())
 		case <-ticker.C:
 			updateGraphqlEngine(ctx, lastCfg)
 		}
 	}
 }
 
-func updateGraphqlEngine(ctx context.Context, cfg *graphqlFederationConfig) {
+func updateGraphqlEngine(ctx context.Context, cfg GraphqlFederationConfig) {
 	api.LogDebugf("[graphql-federation] 更新graphql engine...")
-	var subgraphsConfigs = make([]engine.SubgraphConfiguration, len(cfg.SubGraphqlConfig), len(cfg.SubGraphqlConfig))
-	for i, configuration := range cfg.SubGraphqlConfig {
+	var subgraphsConfigs = make([]engine.SubgraphConfiguration, len(cfg.GetSubGraphqlConfig()), len(cfg.GetSubGraphqlConfig()))
+	for i, configuration := range cfg.GetSubGraphqlConfig() {
 		subgraphsConfigs[i] = engine.SubgraphConfiguration{
-			Name:                 configuration.ServiceName,
-			URL:                  configuration.GraphqlUrl,
+			Name:                 configuration.GetServiceName(),
+			URL:                  configuration.GetGraphqlUrl(),
 			SDL:                  "",
-			SubscriptionUrl:      configuration.GraphqlUrl,
-			SubscriptionProtocol: engine.SubscriptionProtocolWS,
+			SubscriptionUrl:      configuration.GetSubscriptionURL(),
+			SubscriptionProtocol: configuration.GetSubscriptionProtocol(),
 		}
 	}
 	client := http.DefaultClient
-	client.Timeout = cfg.SchemaRefreshTimeout
+	client.Timeout = cfg.GetSchemaRefreshTimeout()
 	engineConfigFactory = engine.NewFederationEngineConfigFactory(
 		ctx,
 		subgraphsConfigs,
